@@ -1,4 +1,4 @@
-@startuml G13_PackageDiagram
+@startuml
 ' CrisisSync - Package Diagram (Group 13)
 ' Aligned with diagrams/ECB_Class_Diagram.puml (every class belongs to exactly one package).
 !pragma layout smetana
