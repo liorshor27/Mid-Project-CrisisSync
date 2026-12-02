@@ -31,3 +31,11 @@ bin/
 
 *.lck
 *.bak_*
+.idea/
+*.iml
+target/
+*.class
+
+### Visual Paradigm ###
+*.vpp.bak
+*.vpp.lck
