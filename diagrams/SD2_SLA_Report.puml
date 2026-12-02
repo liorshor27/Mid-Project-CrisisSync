@@ -1,5 +1,5 @@
-@startuml
 title SD2 - Generate and View SLA Reports (monthly + on demand) - Group 13
+@startuml
 skinparam shadowing false
 skinparam defaultFontName Arial
 skinparam sequenceMessageAlign left
