@@ -2,6 +2,7 @@ package client.boundary;
 
 import client.control.LoginClientController;
 import client.control.UpdateListener;
+import common.protocol.RequestType;
 import common.protocol.Response;
 import common.protocol.UpdateNotification;
 import javafx.application.Platform;
@@ -29,9 +30,12 @@ public class LoginScreen extends UpdateListener {
     private final Label statusLabel = new Label("Not connected");
 
     private final LoginClientController controller;
+    /** What to open after a successful connection (set by ClientApp). */
+    private final Runnable onConnected;
 
-    public LoginScreen(Stage stage, LoginClientController controller) {
+    public LoginScreen(Stage stage, LoginClientController controller, Runnable onConnected) {
         this.controller = controller;
+        this.onConnected = onConnected;
 
         serverIpField.setPromptText("e.g. 192.168.1.10");
 
@@ -77,6 +81,7 @@ public class LoginScreen extends UpdateListener {
         }
         statusLabel.setStyle("-fx-text-fill: green; -fx-font-weight: bold;");
         statusLabel.setText("Connected to " + host + ":" + port);
+        onConnected.run();
     }
 
     public void showError(String message) {
@@ -87,12 +92,13 @@ public class LoginScreen extends UpdateListener {
 
     @Override
     public void onUpdate(UpdateNotification update) {
-        // Live updates are shown by the equipment screen (Part B section 3).
+        // Live updates are shown by ResourceManagementScreen.
     }
 
     @Override
     public void onResponse(Response response) {
-        if (!response.isSuccess()) {
+        // Only login answers belong to this screen; equipment answers go to ResourceManagementScreen.
+        if (response.getRequestType() == RequestType.LOGIN && !response.isSuccess()) {
             Platform.runLater(() -> showError(response.getMessage()));
         }
     }
