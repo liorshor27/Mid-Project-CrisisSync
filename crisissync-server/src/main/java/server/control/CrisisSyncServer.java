@@ -1,6 +1,7 @@
 package server.control;
 
 import common.entity.AuditLogEntry;
+import common.entity.ResourceStatus;
 import common.protocol.Request;
 import common.protocol.Response;
 import common.protocol.UpdateNotification;
@@ -34,6 +35,7 @@ public class CrisisSyncServer extends AbstractServer {
     private final List<ServerActivityListener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicInteger nextEntryId = new AtomicInteger(1);
     private final DBConnectionManager dbManager;
+    private final ResourceController resourceController;
 
     /**
      * The screen passes only the connection details; the DAO layer stays behind this class
@@ -47,6 +49,7 @@ public class CrisisSyncServer extends AbstractServer {
         try (Connection ignored = dbManager.getConnection()) {
             // Fail fast: the server does not start without a working database connection.
         }
+        this.resourceController = new ResourceController(dbManager);
     }
 
     @Override
@@ -57,14 +60,54 @@ public class CrisisSyncServer extends AbstractServer {
         }
         record("REQUEST_RECEIVED", request.getType() + " from " + describe(client));
 
-        // Request handling (reading and updating Equipment) is added in Part B sections 3-4.
-        Response response = new Response(request.getType(), false,
-                "Request type " + request.getType() + " is not supported by the prototype yet", null);
+        Response response = switch (request.getType()) {
+            case GET_RESOURCES -> handleGetResources(client);
+            case UPDATE_RESOURCE -> handleUpdateResource(request, client);
+            default -> new Response(request.getType(), false,
+                    "Request type " + request.getType() + " is not supported by the prototype", null);
+        };
+
         try {
             client.sendToClient(response);
         } catch (Exception e) {
             record("SEND_FAILED", "Could not answer " + describe(client) + ": " + e.getMessage());
         }
+    }
+
+    private Response handleGetResources(ConnectionToClient client) {
+        Response response = resourceController.getAllResources();
+        record("DB_READ", "SELECT ... FROM Equipment for " + describe(client) + " -> " + response.getMessage());
+        return response;
+    }
+
+    /**
+     * Payload of UPDATE_RESOURCE: Object[] { Integer equipmentId, ResourceStatus status, Integer stationId }.
+     */
+    private Response handleUpdateResource(Request request, ConnectionToClient client) {
+        Object[] payload = (Object[]) request.getPayload();
+        int equipmentId = (Integer) payload[0];
+        ResourceStatus status = (ResourceStatus) payload[1];
+        int stationId = (Integer) payload[2];
+
+        Response response = resourceController.updateEquipmentStatus(
+                equipmentId, status, stationId, request.getUserId());
+
+        if (response.isSuccess()) {
+            record("LOCK_WON + DB_WRITE", describe(client) + " got the lock: UPDATE Equipment SET status = "
+                    + status + ", current_station_id = " + stationId + " WHERE equipment_id = " + equipmentId
+                    + " -> COMMIT");
+
+            // Live sync: every connected client (including this one) reloads its table.
+            broadcastUpdate(new UpdateNotification(0, "Equipment", equipmentId, status.name(), LocalDateTime.now()));
+            record("BROADCAST", "sendToAllClients: equipment " + equipmentId + " changed ("
+                    + getNumberOfClients() + " clients)");
+        } else if (response.getMessage().startsWith(ResourceController.CONFLICT_PREFIX)) {
+            record("BLOCKED (CONFLICT)", describe(client) + " waited for the lock on equipment " + equipmentId
+                    + " -> ROLLBACK: " + response.getMessage());
+        } else {
+            record("UPDATE_FAILED", describe(client) + ": " + response.getMessage());
+        }
+        return response;
     }
 
     @Override
