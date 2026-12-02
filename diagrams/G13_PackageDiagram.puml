@@ -1,4 +1,4 @@
-@startuml G13_PackageDiagram
+@startuml
 ' CrisisSync - Package Diagram (Group 13)
 ' Matches the Package Diagram in G13_Assignment2.vpp.
 ' Aligned with diagrams/ECB_Class_Diagram.puml (every class belongs to exactly one package).
