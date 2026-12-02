@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>il.ac.braude.crisissync</groupId>
+    <artifactId>crisissync-parent</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>CrisisSync - Distributed Prototype (Group 13)</name>
+
+    <modules>
+        <!-- OCSF core classes (AbstractServer, ConnectionToClient, AbstractClient), unchanged -->
+        <module>ocsf</module>
+        <!-- common.entity + common.protocol: shared by client and server -->
+        <module>crisissync-common</module>
+        <!-- server.boundary + server.control + server.dao: the ONLY module that talks to MySQL -->
+        <module>crisissync-server</module>
+        <!-- client.boundary + client.control: talks to the server through OCSF only -->
+        <module>crisissync-client</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!--
+            source/target instead of release: with release=25 javac hides the JavaFX
+            modules that ship inside BellSoft Liberica Full JDK 25.
+        -->
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+    </properties>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.0</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>
