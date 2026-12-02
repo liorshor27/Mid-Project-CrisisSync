@@ -144,7 +144,8 @@ class CrewMemberClientController << (C,#5B9BD5) control >> {
   +reportMalfunction(taskId: int, equipmentId: int): void
 }
 class LogisticsClientController << (C,#5B9BD5) control >> {
-  +updateEquipmentStatus(equipmentId: int, status: ResourceStatus): void
+  +loadResources(): void
+  +updateEquipmentStatus(equipmentId: int, status: ResourceStatus, stationId: int): void
   +transferEquipment(equipmentId: int, newLocation: Location): void
   +updateCrewAvailability(crewMemberId: int, status: ResourceStatus): void
 }
@@ -193,6 +194,7 @@ enum RequestType << (E,#70AD47) entity >> {
   REPORT_COMPLETION
   REPORT_MALFUNCTION
   UPDATE_RESOURCE
+  GET_RESOURCES
   GET_EVENT_STATUS
   GET_EVENT_HISTORY
   GET_REPORT
@@ -448,7 +450,8 @@ class NearestLocationStrategy << (C,#5B9BD5) control >> {
   +selectBest(requirement: ResourceRequirement, eventLocation: Location, candidates: List<Resource>): Resource
 }
 class ResourceController << (C,#5B9BD5) control >> {
-  +updateEquipmentStatus(equipmentId: int, status: ResourceStatus, officerId: int): Response
+  +getAllResources(): Response
+  +updateEquipmentStatus(equipmentId: int, status: ResourceStatus, stationId: int, officerId: int): Response
   +transferEquipment(equipmentId: int, newLocation: Location, officerId: int): Response
   +updateCrewAvailability(crewMemberId: int, status: ResourceStatus, userId: int): Response
   +reportShiftStart(crewMemberId: int): Response
@@ -526,6 +529,8 @@ class ResourceDAO << (C,#5B9BD5) control >> {
   +findAvailableFor(requirement: ResourceRequirement): List<Resource>
   +updateLocation(resourceId: int, location: Location): void
   +findById(resourceId: int): Resource
+  +findAll(): List<Resource>
+  +updateStation(conn: Connection, resourceId: int, stationId: int): void
 }
 class AssignmentDAO << (C,#5B9BD5) control >> {
   +insert(conn: Connection, assignment: Assignment): void
@@ -572,6 +577,7 @@ Report <|-- UtilizationReport
 ' CLIENT: boundary -- control (boundary talks only to control)
 ' =====================================================================
 ClientApp "1" -- "1" LoginClientController : launches
+ClientApp "1" -- "1" LogisticsClientController : launches
 LoginScreen "1" -- "1" LoginClientController : uses
 DispatcherScreen "1" -- "1" DispatcherClientController : uses
 EventStatusScreen "0..*" -- "0..1" DispatcherClientController : uses
@@ -636,6 +642,7 @@ ReservationController "1" -- "1" AssignmentDAO : uses
 ReservationController "1" -- "1" TaskDAO : uses
 ReservationController "1" -- "1" EventDAO : locks event via
 ReservationController "0..*" -- "1" DBConnectionManager : manages transactions via
+ResourceController "0..*" -- "1" DBConnectionManager : manages transactions via
 ResourceController "1" -- "1" ResourceDAO : uses
 SLAReportGenerator "1" -- "1" EventDAO : reads
 SLAReportGenerator "1" -- "1" TaskDAO : reads
