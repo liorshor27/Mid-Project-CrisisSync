@@ -9,6 +9,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Data access for resources. In the prototype it works on the table
@@ -20,9 +23,21 @@ import java.sql.SQLException;
  */
 public class ResourceDAO {
 
+    private static final String COLUMNS =
+            "equipment_id, equipment_type, status, current_station_id, engine_hours, last_status_update, version";
+
     private static final String SELECT_BY_ID =
-            "SELECT equipment_id, equipment_type, status, current_station_id, engine_hours, "
-                    + "last_status_update, version FROM Equipment WHERE equipment_id = ?";
+            "SELECT " + COLUMNS + " FROM Equipment WHERE equipment_id = ?";
+
+    private static final String SELECT_ALL =
+            "SELECT " + COLUMNS + " FROM Equipment ORDER BY equipment_id";
+
+    private static final String UPDATE_STATUS =
+            "UPDATE Equipment SET status = ?, last_status_update = NOW(), version = version + 1 "
+                    + "WHERE equipment_id = ?";
+
+    private static final String UPDATE_STATION =
+            "UPDATE Equipment SET current_station_id = ? WHERE equipment_id = ?";
 
     private final DBConnectionManager dbManager;
 
@@ -40,6 +55,77 @@ public class ResourceDAO {
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? toEquipment(rs) : null;
             }
+        }
+    }
+
+    /**
+     * @return all equipment items, ordered by id
+     */
+    public List<Resource> findAll() throws SQLException {
+        List<Resource> resources = new ArrayList<>();
+        try (Connection conn = dbManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(SELECT_ALL);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                resources.add(toEquipment(rs));
+            }
+        }
+        return resources;
+    }
+
+    /**
+     * Pessimistic lock: SELECT ... FOR UPDATE inside the caller's transaction.
+     * A second transaction that asks for the same rows WAITS here until the first one
+     * commits or rolls back, and then reads the new values.
+     * The ids are locked in ascending order to avoid deadlocks.
+     *
+     * @param conn      a connection with autoCommit = false (see DBConnectionManager.beginTransaction)
+     * @param sortedIds the ids to lock, in ascending order
+     * @return the locked rows (an id that does not exist is simply missing from the list)
+     */
+    public List<Resource> lockForUpdate(Connection conn, List<Integer> sortedIds) throws SQLException {
+        if (sortedIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        String placeholders = String.join(", ", Collections.nCopies(sortedIds.size(), "?"));
+        String sql = "SELECT " + COLUMNS + " FROM Equipment WHERE equipment_id IN (" + placeholders + ") "
+                + "ORDER BY equipment_id FOR UPDATE";
+
+        List<Resource> locked = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < sortedIds.size(); i++) {
+                ps.setInt(i + 1, sortedIds.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    locked.add(toEquipment(rs));
+                }
+            }
+        }
+        return locked;
+    }
+
+    /**
+     * Sets the status, sets last_status_update = NOW() and increments version.
+     * Must be called inside the transaction that holds the row lock.
+     */
+    public void updateStatus(Connection conn, int resourceId, ResourceStatus status) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS)) {
+            ps.setString(1, toDbValue(status));
+            ps.setInt(2, resourceId);
+            ps.executeUpdate();
+        }
+    }
+
+    /**
+     * Moves the equipment item to another station.
+     * Must be called inside the transaction that holds the row lock.
+     */
+    public void updateStation(Connection conn, int resourceId, int stationId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_STATION)) {
+            ps.setInt(1, stationId);
+            ps.setInt(2, resourceId);
+            ps.executeUpdate();
         }
     }
 
@@ -65,6 +151,15 @@ public class ResourceDAO {
             case "Reserved" -> ResourceStatus.RESERVED;
             case "OutOfService" -> ResourceStatus.OUT_OF_SERVICE;
             default -> throw new IllegalArgumentException("Unknown status in DB: " + dbValue);
+        };
+    }
+
+    private static String toDbValue(ResourceStatus status) {
+        return switch (status) {
+            case AVAILABLE -> "Available";
+            case RESERVED -> "Reserved";
+            case OUT_OF_SERVICE -> "OutOfService";
+            case UNAVAILABLE -> throw new IllegalArgumentException("UNAVAILABLE is not used by the Equipment table");
         };
     }
 
