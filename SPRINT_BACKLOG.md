@@ -5,7 +5,7 @@
 **Repository:** https://github.com/liorshor27/Mid-Project-CrisisSync
 
 | Full name | College email |
-|-----------|----|---------------|
+|-----------|---------------|
 | Lior Shor | `lior.shor@e.braude.ac.il` |
 | Guy Gabi Kikozashvili | `guy.gabi.Kikozashvil@e.braude.ac.il` |
 | Amir Kosover | `amir.kosover@e.braude.ac.il` |
@@ -106,6 +106,7 @@ Most of this sprint was pulled forward and finished on 02.12.
 | `ResourceDAO` and `ResourceController` with pessimistic locking (`SELECT ... FOR UPDATE`) | PB-08 | Amir Kosover | 6 | Done |
 | Request routing in `CrisisSyncServer` and broadcast with `sendToAllClients` | PB-09 | Guy Gabi Kikozashvili | 4 | Done |
 | `ARCHITECTURE.md` section 4 – Race Condition prevention | PB-13 | Lior Shor | 2 | Done |
+
 ### Sprint 4 · 11.12 – 17.12
 **Sprint Goal:** Live JavaFX client and server monitor, a successful 4-station test, and the Assignment 2 submission.
 
@@ -115,9 +116,9 @@ Most of this sprint was pulled forward and finished on 02.12.
 | Server monitor: client list with CONNECTED / DISCONNECTED, concurrency log | PB-11 | Lior Shor | 2 | Done |
 | Update the class diagram in the VP model and re-export the PNG | PB-03 | Osher Amsalem | 2 | Done |
 | 4-station test: connect/disconnect, READ, WRITE with live sync, Race Condition on item 101 | PB-12 | Osher Amsalem (all members) | 3 | Done |
-| `SPRINT_BACKLOG.md` | PB-13 | Osher Amsalem | 3 | `<Done / Carried over>` |
-| Build the final JARs and the `G13_Assignment2.zip` package | PB-13 | `<name>` | 1 | `<Done / Carried over>` |
-| Defense preparation: every member explains and changes their own code live | PB-12 | All members | 4 | `<Done / Carried over>` |
+| `SPRINT_BACKLOG.md` | PB-13 | Osher Amsalem | 3 | Done |
+| Build the final JARs and the `G13_Assignment2.zip` package | PB-13 | Lior Shor | 1 | In progress |
+| Defense preparation: every member explains and changes their own code live | PB-12 | All members | 4 | In progress |
 
 ### Sprint 5 · Assignment 3 (dates to be set)
 **Sprint Goal:** Replace the prototype table with the full data model and deliver log in, manual reservation and task completion.
