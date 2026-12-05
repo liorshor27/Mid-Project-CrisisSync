@@ -55,6 +55,7 @@ client.control ..> ocsf.client : <<import>>
 server.boundary ..> server.control : <<import>>
 server.boundary ..> common.entity : <<import>>
 server.boundary ..> javafx : <<import>>
+server.boundary ..> jdbc : <<access>>
 server.control ..> server.dao : <<import>>
 server.control ..> common.protocol : <<import>>
 server.control ..> common.entity : <<import>>
