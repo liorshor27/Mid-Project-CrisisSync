@@ -18,8 +18,8 @@ CREATE TABLE Equipment (
     current_station_id INT NOT NULL,
     engine_hours       INT NOT NULL,
     last_status_update DATETIME NOT NULL,
-    version            INT NOT NULL DEFAULT 1   -- optimistic locking (Race Condition prevention)
-);
+    version            INT NOT NULL DEFAULT 1   -- update counter (the server uses pessimistic locking)
+;
 
 -- At least one item of every equipment type
 INSERT INTO Equipment VALUES

@@ -18,9 +18,8 @@ public class Equipment extends Resource {
     private int currentStationId;
     private int engineHours;
     private LocalDateTime lastStatusUpdate;
-    /** Row version used for optimistic locking (Race Condition prevention). */
+    /** Update counter, incremented on every update. Race Conditions are prevented by pessimistic locking (SELECT ... FOR UPDATE in ResourceDAO). */
     private int version;
-
     public Equipment(int resourceId, Location currentLocation, ResourceStatus status,
                      EquipmentType equipmentType, int currentStationId, int engineHours,
                      LocalDateTime lastStatusUpdate, int version) {
