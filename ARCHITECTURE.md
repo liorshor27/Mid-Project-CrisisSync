@@ -49,9 +49,11 @@ class in the server (the one that runs the reservation transaction).
 **Option implemented: pessimistic locking (Option B).** The server runs every equipment update
 as one explicit JDBC transaction and locks the row with `SELECT ... FOR UPDATE` before it checks
 or changes anything. We chose this option because it is the mechanism our model already describes:
-sequence diagram SD1 shows `ResourceController` calling `ResourceDAO.lockForUpdate(conn, sortedIds)`
+sequence diagram SD1 shows `ReservationController` calling `ResourceDAO.lockForUpdate(conn, sortedIds)`
 and then `updateStatus(conn, resourceId, RESERVED)` inside a transaction managed by
-`DBConnectionManager`. The prototype implements exactly these calls, so the code and the UML match.
+`DBConnectionManager`. SD1 describes the full system, which reserves a package of resources for a task.
+The prototype updates a single equipment item, so `ResourceController.updateEquipmentStatus(...)` runs
+the same locking sequence through the same DAO and transaction methods.
 
 **Where it is implemented.**
 
