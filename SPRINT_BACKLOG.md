@@ -117,7 +117,7 @@ Most of this sprint was pulled forward and finished on 02.12.
 | Update the class diagram in the VP model and re-export the PNG | PB-03 | Osher Amsalem | 2 | Done |
 | 4-station test: connect/disconnect, READ, WRITE with live sync, Race Condition on item 101 | PB-12 | Osher Amsalem (all members) | 3 | Done |
 | `SPRINT_BACKLOG.md` | PB-13 | Osher Amsalem | 3 | Done |
-| Build the final JARs and the `G13_Assignment2.zip` package | PB-13 | Lior Shor | 1 | In progress |
+| Build the final JARs and the `G13_Assignment2.zip` package | PB-13 | Lior Shor | 1 | Done |
 | Defense preparation: every member explains and changes their own code live | PB-12 | All members | 4 | In progress |
 
 ### Sprint 5 · Assignment 3 (dates to be set)
@@ -125,9 +125,9 @@ Most of this sprint was pulled forward and finished on 02.12.
 
 | Task | PB | Owner | Estimate (h) | Status |
 |------|----|-------|--------------|--------|
-| Full database schema and DAO classes | PB-14 | `<name>` | 8 | Planned |
-| Log in with session timeout and lockout | PB-15 | `<name>` | 8 | Planned |
-| Manual reservation of a resource package (all-or-nothing) | PB-16 | `<name>` | 12 | Planned |
-| Automatic allocation with the Strategy pattern | PB-17 | `<name>` | 10 | Planned |
-| Report task completion and promote dependent tasks | PB-18 | `<name>` | 10 | Planned |
-| Audit log | PB-19 | `<name>` | 5 | Planned |
+| Full database schema and DAO classes | PB-14 | Amir Kosover | 8 | Planned |
+| Log in with session timeout and lockout | PB-15 | Amir Kosover | 8 | Planned |
+| Manual reservation of a resource package (all-or-nothing) | PB-16 | Osher Amsalem | 12 | Planned |
+| Automatic allocation with the Strategy pattern | PB-17 | Lior Shor | 10 | Planned |
+| Report task completion and promote dependent tasks | PB-18 | Guy Gabi Kikozashvili | 10 | Planned |
+| Audit log | PB-19 | Lior Shor | 5 | Planned |
