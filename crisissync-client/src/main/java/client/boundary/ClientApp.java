@@ -18,23 +18,35 @@ public class ClientApp extends Application {
 
     @Override
     public void start(Stage primaryStage) {
+        // Initialize a single shared network client for the entire session
         CrisisSyncClient client = new CrisisSyncClient();
+
+        // Inject the shared client into the controllers (Dependency Injection)
         LoginClientController loginController = new LoginClientController(client);
         LogisticsClientController logisticsController = new LogisticsClientController(client);
 
+        // Open the login screen and define the callback to run after successful login
         LoginScreen loginScreen = new LoginScreen(primaryStage, loginController, () -> {
+            // Switch the main window to the resource management screen
             ResourceManagementScreen resourceScreen = new ResourceManagementScreen(primaryStage, logisticsController);
+
+            // Register the screen as a listener before requesting data, so it doesn't miss the response
             client.addUpdateListener(resourceScreen);
+
             try {
-                logisticsController.loadResources(); // first load, after the screen listens for the answer
+                // Trigger the initial load of equipment data from the server
+                logisticsController.loadResources();
             } catch (IOException e) {
                 new Alert(Alert.AlertType.ERROR, "Cannot load the equipment: " + e.getMessage()).show();
             }
         });
+
+        // Register the login screen to receive server updates (e.g., auth success/failure)
         client.addUpdateListener(loginScreen);
     }
 
     public static void main(String[] args) {
+        // Boot the JavaFX runtime and invoke start()
         launch(args);
     }
 }

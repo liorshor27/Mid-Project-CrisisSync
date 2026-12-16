@@ -10,7 +10,9 @@ import common.protocol.UpdateNotification;
  */
 public abstract class UpdateListener {
 
+    // Invoked when the server pushes a live broadcast notification (e.g., data changed by another client)
     public abstract void onUpdate(UpdateNotification update);
 
+    // Invoked when the server sends a direct reply to a specific request made by this client
     public abstract void onResponse(Response response);
 }

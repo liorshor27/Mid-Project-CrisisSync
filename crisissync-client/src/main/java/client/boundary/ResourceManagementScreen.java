@@ -38,6 +38,7 @@ public class ResourceManagementScreen extends UpdateListener {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
+    // UI components for displaying equipment and editing the selected row
     private final TableView<Equipment> equipmentTable = new TableView<>();
     private final ComboBox<ResourceStatus> statusBox = new ComboBox<>();
     private final TextField stationField = new TextField();
@@ -51,6 +52,7 @@ public class ResourceManagementScreen extends UpdateListener {
     public ResourceManagementScreen(Stage stage, LogisticsClientController controller) {
         this.controller = controller;
 
+        // Build table columns using method references to extract fields from Equipment objects
         equipmentTable.getColumns().add(column("ID", Equipment::getResourceId));
         equipmentTable.getColumns().add(column("Type", Equipment::getEquipmentType));
         equipmentTable.getColumns().add(column("Status", Equipment::getStatus));
@@ -78,6 +80,7 @@ public class ResourceManagementScreen extends UpdateListener {
             }
         });
 
+        // Assemble layout and display the main screen
         HBox form = new HBox(8, new Label("Selected item:"), statusBox, stationField, updateButton);
         VBox root = new VBox(10, new Label("Equipment (live)"), equipmentTable, form, feedbackLabel);
         root.setPadding(new Insets(12));
@@ -88,9 +91,11 @@ public class ResourceManagementScreen extends UpdateListener {
     }
 
     public void showResources(List<Resource> resources) {
+        // Save the currently selected item ID before clearing the table
         Equipment selected = equipmentTable.getSelectionModel().getSelectedItem();
         Integer selectedId = selected == null ? null : selected.getResourceId();
 
+        // Filter and populate the table with Equipment instances only
         equipmentTable.getItems().clear();
         for (Resource resource : resources) {
             if (resource instanceof Equipment equipment) {
@@ -110,6 +115,7 @@ public class ResourceManagementScreen extends UpdateListener {
     }
 
     public void onUpdateEquipmentStatusClicked() {
+        // Validate user selection and form inputs before sending a network request
         Equipment selected = equipmentTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             showError("Please select an equipment item in the table.");
@@ -127,6 +133,7 @@ public class ResourceManagementScreen extends UpdateListener {
             return;
         }
 
+        // Send the update command to the server asynchronously via the controller
         try {
             controller.updateEquipmentStatus(selected.getResourceId(), statusBox.getValue(), stationId);
             feedbackLabel.setStyle("-fx-text-fill: gray;");
@@ -150,6 +157,7 @@ public class ResourceManagementScreen extends UpdateListener {
     @Override
     @SuppressWarnings("unchecked")
     public void onResponse(Response response) {
+        // Ensure all JavaFX UI updates execute safely on the JavaFX Application Thread
         Platform.runLater(() -> {
             if (response.getRequestType() == RequestType.GET_RESOURCES) {
                 if (response.isSuccess()) {
@@ -183,6 +191,7 @@ public class ResourceManagementScreen extends UpdateListener {
         alert.show();
     }
 
+    // Helper factory method to bind an Equipment getter to a TableColumn cleanly
     private static <T> TableColumn<Equipment, T> column(String title, Function<Equipment, T> value) {
         TableColumn<Equipment, T> column = new TableColumn<>(title);
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(value.apply(cell.getValue())));
