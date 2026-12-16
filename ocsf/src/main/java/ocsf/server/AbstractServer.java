@@ -11,12 +11,17 @@ import java.net.Socket;
  */
 public abstract class AbstractServer implements Runnable {
 
+    // Main listening socket and the background thread that accepts incoming client connections
     private ServerSocket serverSocket = null;
     private Thread connectionListener = null;
     private int port;
+    // Timeout (in ms) for serverSocket.accept() so the loop can periodically check readyToStop
     private int timeout = 500;
+    // Maximum number of pending incoming connections queued by the OS
     private int backlog = 50;
+    // Groups all client handler threads together for easy tracking and broadcasting
     private final ThreadGroup clientThreadGroup;
+    // Volatile flag ensures immediate visibility across threads when stopping the server
     private volatile boolean readyToStop = true;
 
     public AbstractServer(int port) {
@@ -26,17 +31,20 @@ public abstract class AbstractServer implements Runnable {
 
     public final void listen() throws IOException {
         if (!isListening()) {
+            // Create the ServerSocket bound to the configured port and backlog if not already open
             if (serverSocket == null) {
                 serverSocket = new ServerSocket(getPort(), backlog);
             }
             serverSocket.setSoTimeout(timeout);
             readyToStop = false;
+            // Start the background listener thread to accept incoming clients
             connectionListener = new Thread(this, "OCSF-ServerListener-" + port);
             connectionListener.start();
         }
     }
 
     public final void stopListening() {
+        // Signals the accept() loop to exit on the next timeout cycle without closing existing clients
         readyToStop = true;
     }
 
@@ -46,8 +54,10 @@ public abstract class AbstractServer implements Runnable {
         }
         stopListening();
         try {
+            // Close the main listening socket so no new connections can arrive
             serverSocket.close();
         } finally {
+            // Close all active client connections belonging to this server
             Thread[] clientThreads = getClientConnections();
             for (Thread t : clientThreads) {
                 if (t instanceof ConnectionToClient) {
@@ -63,6 +73,7 @@ public abstract class AbstractServer implements Runnable {
     }
 
     public void sendToAllClients(Object msg) {
+        // Broadcast a message to every currently connected client
         Thread[] clientThreads = getClientConnections();
         for (Thread t : clientThreads) {
             if (t instanceof ConnectionToClient) {
@@ -79,6 +90,7 @@ public abstract class AbstractServer implements Runnable {
     }
 
     public final synchronized Thread[] getClientConnections() {
+        // Copy all active client handler threads from the ThreadGroup into an array
         Thread[] clientThreads = new Thread[clientThreadGroup.activeCount()];
         clientThreadGroup.enumerate(clientThreads);
         return clientThreads;
@@ -108,9 +120,11 @@ public abstract class AbstractServer implements Runnable {
     public final void run() {
         serverStarted();
         try {
+            // Continuously wait for and accept new client connections until stopped
             while (!readyToStop) {
                 try {
                     Socket clientSocket = serverSocket.accept();
+                    // Synchronize to avoid creating a client thread while the server is shutting down
                     synchronized (this) {
                         if (!readyToStop) {
                             new ConnectionToClient(this.clientThreadGroup, clientSocket, this);
@@ -119,7 +133,7 @@ public abstract class AbstractServer implements Runnable {
                         }
                     }
                 } catch (InterruptedIOException ignored) {
-                    // Allows periodic readyToStop check
+                    // Timeout expired; loop restarts to check readyToStop
                 }
             }
         } catch (IOException exception) {
@@ -133,6 +147,7 @@ public abstract class AbstractServer implements Runnable {
         }
     }
 
+    // Hook methods that subclasses can optionally override to react to server and client events
     protected void clientConnected(ConnectionToClient client) {
     }
 
@@ -154,6 +169,7 @@ public abstract class AbstractServer implements Runnable {
     protected void serverClosed() {
     }
 
+    // Abstract method that subclasses MUST implement to handle incoming client requests
     protected abstract void handleMessageFromClient(Object msg, ConnectionToClient client);
 
     /**
