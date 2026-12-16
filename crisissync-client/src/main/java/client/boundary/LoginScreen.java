@@ -24,6 +24,7 @@ import java.io.IOException;
  */
 public class LoginScreen extends UpdateListener {
 
+    // UI controls for server connection details and status feedback
     private final TextField serverIpField = new TextField();
     private final TextField portField = new TextField("5555");
     private final Button connectButton = new Button("Connect");
@@ -39,18 +40,21 @@ public class LoginScreen extends UpdateListener {
 
         serverIpField.setPromptText("e.g. 192.168.1.10");
 
+        // Arrange input labels and text fields in a clean 2-column grid
         GridPane form = new GridPane();
         form.setHgap(8);
         form.setVgap(8);
         form.addRow(0, new Label("Server IP:"), serverIpField);
         form.addRow(1, new Label("Server port:"), portField);
 
+        // Trigger connection on button click or when pressing Enter
         connectButton.setDefaultButton(true);
         connectButton.setOnAction(e -> onConnectClicked());
 
         VBox root = new VBox(12, form, connectButton, statusLabel);
         root.setPadding(new Insets(16));
 
+        // Configure the primary window and ensure clean logout when closed
         stage.setTitle("CrisisSync - Client (G13)");
         stage.setScene(new Scene(root, 360, 200));
         stage.setOnCloseRequest(e -> controller.logout());
@@ -58,11 +62,14 @@ public class LoginScreen extends UpdateListener {
     }
 
     public void onConnectClicked() {
+        // Validate that the host field is not empty
         String host = serverIpField.getText().trim();
         if (host.isEmpty()) {
             showError("Please enter the server IP address.");
             return;
         }
+
+        // Validate that the port input is a valid integer
         int port;
         try {
             port = Integer.parseInt(portField.getText().trim());
@@ -71,6 +78,7 @@ public class LoginScreen extends UpdateListener {
             return;
         }
 
+        // Attempt to open the network connection via the controller
         try {
             controller.connect(host, port);
         } catch (IOException e) {
@@ -79,6 +87,8 @@ public class LoginScreen extends UpdateListener {
             showError("Cannot connect to " + host + ":" + port + "\n" + e.getMessage());
             return;
         }
+
+        // Update UI status and execute the screen-switch callback provided by ClientApp
         statusLabel.setStyle("-fx-text-fill: green; -fx-font-weight: bold;");
         statusLabel.setText("Connected to " + host + ":" + port);
         onConnected.run();
@@ -99,6 +109,7 @@ public class LoginScreen extends UpdateListener {
     public void onResponse(Response response) {
         // Only login answers belong to this screen; equipment answers go to ResourceManagementScreen.
         if (response.getRequestType() == RequestType.LOGIN && !response.isSuccess()) {
+            // Marshal UI updates from the OCSF network thread back to the JavaFX Application Thread
             Platform.runLater(() -> showError(response.getMessage()));
         }
     }
