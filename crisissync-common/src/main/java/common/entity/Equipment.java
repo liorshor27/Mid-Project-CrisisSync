@@ -9,17 +9,22 @@ import java.time.LocalDateTime;
  * current_station_id -> currentStationId, engine_hours -> engineHours,
  * last_status_update -> lastStatusUpdate, version -> version.
  */
+// Extends Resource to inherit shared fields (resourceId, currentLocation, status)
 public class Equipment extends Resource {
 
+    // Ensures compatibility during object serialization/deserialization across versions
     @Serial
     private static final long serialVersionUID = 1L;
 
+    // Equipment type cannot be changed after creation
     private final EquipmentType equipmentType;
     private int currentStationId;
     private int engineHours;
     private LocalDateTime lastStatusUpdate;
     /** Update counter, incremented on every update. Race Conditions are prevented by pessimistic locking (SELECT ... FOR UPDATE in ResourceDAO). */
     private int version;
+
+    // Initializes inherited Resource fields along with Equipment-specific attributes
     public Equipment(int resourceId, Location currentLocation, ResourceStatus status,
                      EquipmentType equipmentType, int currentStationId, int engineHours,
                      LocalDateTime lastStatusUpdate, int version) {
@@ -31,6 +36,7 @@ public class Equipment extends Resource {
         this.version = version;
     }
 
+    // Read-only getter for equipmentType (no setter because the field is final)
     public EquipmentType getEquipmentType() {
         return equipmentType;
     }
@@ -67,6 +73,7 @@ public class Equipment extends Resource {
         this.version = version;
     }
 
+    // Returns a compact text representation of the equipment item for logging and debugging
     @Override
     public String toString() {
         return "Equipment{id=" + getResourceId() + ", type=" + equipmentType + ", status=" + getStatus()

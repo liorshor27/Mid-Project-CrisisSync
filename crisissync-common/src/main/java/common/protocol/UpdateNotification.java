@@ -7,17 +7,21 @@ import java.time.LocalDateTime;
 /**
  * A live change pushed by the server to all connected clients (sendToAllClients).
  */
+// Implements Serializable so notifications can be broadcast over the network streams
 public class UpdateNotification implements Serializable {
 
+    // Ensures compatibility during object serialization/deserialization across versions
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final int eventId;
-    private final String targetType;
-    private final int targetId;
-    private final String newStatus;
-    private final LocalDateTime timestamp;
+    // Immutable fields describing the change that just occurred on the server
+    private final int eventId;            // ID of the related event (if applicable)
+    private final String targetType;      // Type of entity that changed (e.g., "EQUIPMENT")
+    private final int targetId;           // ID of the specific item that changed (e.g., 103)
+    private final String newStatus;       // The updated status value (e.g., "AVAILABLE")
+    private final LocalDateTime timestamp;// Exact time when the change was committed
 
+    // Initializes all fields of the update notification
     public UpdateNotification(int eventId, String targetType, int targetId,
                               String newStatus, LocalDateTime timestamp) {
         this.eventId = eventId;
@@ -27,6 +31,7 @@ public class UpdateNotification implements Serializable {
         this.timestamp = timestamp;
     }
 
+    // Read-only getters (no setters, keeping the notification immutable after creation)
     public int getEventId() {
         return eventId;
     }
