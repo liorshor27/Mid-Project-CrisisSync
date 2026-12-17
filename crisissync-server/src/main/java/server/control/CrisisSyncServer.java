@@ -24,15 +24,20 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The OCSF server of CrisisSync. Receives Requests from the clients,
  * answers each client with a Response and pushes UpdateNotifications to all clients.
  */
+// Extends AbstractServer to handle TCP networking while keeping business and DB logic separated
 public class CrisisSyncServer extends AbstractServer {
 
+    // Keys used to store client network metadata inside ConnectionToClient's savedInfo map
     private static final String INFO_ADDRESS = "address";
     private static final String INFO_HOST = "host";
 
+    // Thread-safe list of currently connected clients
     private final List<ConnectionToClient> connectedClients = new CopyOnWriteArrayList<>();
     /** Every client seen since the server started, with its current status (for the monitor screen). */
     private final Map<ConnectionToClient, String> clientStatus = new LinkedHashMap<>();
+    // Thread-safe list of UI/monitor listeners notified of server events
     private final List<ServerActivityListener> listeners = new CopyOnWriteArrayList<>();
+    // Thread-safe counter for generating sequential AuditLogEntry IDs
     private final AtomicInteger nextEntryId = new AtomicInteger(1);
     private final DBConnectionManager dbManager;
     private final ResourceController resourceController;
@@ -46,12 +51,14 @@ public class CrisisSyncServer extends AbstractServer {
     public CrisisSyncServer(int port, String dbUrl, String dbUser, String dbPassword) throws SQLException {
         super(port);
         this.dbManager = new DBConnectionManager(dbUrl, dbUser, dbPassword);
+        // Verify database connectivity immediately before allowing the server to start
         try (Connection ignored = dbManager.getConnection()) {
             // Fail fast: the server does not start without a working database connection.
         }
         this.resourceController = new ResourceController(dbManager);
     }
 
+    // Routes incoming client messages by RequestType and sends a Response back to the requester
     @Override
     protected void handleMessageFromClient(Object msg, ConnectionToClient client) {
         if (!(msg instanceof Request request)) {
@@ -60,6 +67,7 @@ public class CrisisSyncServer extends AbstractServer {
         }
         record("REQUEST_RECEIVED", request.getType() + " from " + describe(client));
 
+        // Dispatch supported prototype commands; reject all other request types cleanly
         Response response = switch (request.getType()) {
             case GET_RESOURCES -> handleGetResources(client);
             case UPDATE_RESOURCE -> handleUpdateResource(request, client);
@@ -74,6 +82,7 @@ public class CrisisSyncServer extends AbstractServer {
         }
     }
 
+    // Loads all equipment items from the database and logs the read operation
     private Response handleGetResources(ConnectionToClient client) {
         Response response = resourceController.getAllResources();
         record("DB_READ", "SELECT ... FROM Equipment for " + describe(client) + " -> " + response.getMessage());
@@ -89,6 +98,7 @@ public class CrisisSyncServer extends AbstractServer {
         ResourceStatus status = (ResourceStatus) payload[1];
         int stationId = (Integer) payload[2];
 
+        // Delegate the transactional update (with pessimistic locking) to ResourceController
         Response response = resourceController.updateEquipmentStatus(
                 equipmentId, status, stationId, request.getUserId());
 
@@ -110,6 +120,7 @@ public class CrisisSyncServer extends AbstractServer {
         return response;
     }
 
+    // Called by OCSF when a new client connects; caches IP/hostname and updates listeners
     @Override
     protected void clientConnected(ConnectionToClient client) {
         // Save the address now: after a disconnect the socket (and its address) is gone.
@@ -125,6 +136,7 @@ public class CrisisSyncServer extends AbstractServer {
         fireClientListChanged();
     }
 
+    // Called when a client disconnects; prevents duplicate handling if already removed
     @Override
     protected synchronized void clientDisconnected(ConnectionToClient client) {
         if (!connectedClients.remove(client)) {
@@ -146,10 +158,12 @@ public class CrisisSyncServer extends AbstractServer {
         clientDisconnected(client);
     }
 
+    // Sends a live UpdateNotification to all currently connected clients
     public void broadcastUpdate(UpdateNotification update) {
         sendToAllClients(update);
     }
 
+    // Registers a listener (e.g., ServerMonitorScreen) to receive log entries and client list updates
     public void addServerListener(ServerActivityListener listener) {
         listeners.add(listener);
     }
@@ -158,6 +172,7 @@ public class CrisisSyncServer extends AbstractServer {
     // Helpers
     // ---------------------------------------------------------------------
 
+    // Creates a new AuditLogEntry and notifies all registered listeners
     private void record(String action, String details) {
         AuditLogEntry entry = new AuditLogEntry(nextEntryId.getAndIncrement(), LocalDateTime.now(),
                 action, "Server", 0, details);
@@ -166,6 +181,7 @@ public class CrisisSyncServer extends AbstractServer {
         }
     }
 
+    // Formats the history of seen clients and pushes the updated list to all listeners
     private void fireClientListChanged() {
         List<String> lines = new ArrayList<>();
         synchronized (clientStatus) {
@@ -177,6 +193,7 @@ public class CrisisSyncServer extends AbstractServer {
         }
     }
 
+    // Builds a readable client label from the cached host name and IP address
     private static String describe(ConnectionToClient client) {
         return client.getInfo(INFO_HOST) + " (" + client.getInfo(INFO_ADDRESS) + ")";
     }
