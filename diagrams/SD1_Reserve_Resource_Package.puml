@@ -39,7 +39,7 @@ alt a) Successful reservation - every package resource is AVAILABLE
   activate CA
   CA -> NA : sendRequest(request)
   activate NA
-  note right of NA : request.type = RESERVE_PACKAGE\nsent with AbstractClient.sendToServer()
+  note right of NA : request.type = RESERVE_PACKAGE\nsent inside a MessageEnvelope\nby EnhancedClient (OCSF+)
   NA ->> SRV : handleMessageFromClient(msg, client)
   deactivate NA
   deactivate CA
@@ -49,40 +49,40 @@ alt a) Successful reservation - every package resource is AVAILABLE
   activate RC
   RC -> RC : tryReserve(taskId, resourceIds, dispatcherId)
   activate RC
-  RC -> DBM : getConnection()
+  RC -> DBM : getEntityManager()
   activate DBM
-  DBM --> RC : conn
+  DBM --> RC : em
   deactivate DBM
-  RC -> DBM : beginTransaction(conn)
+  RC -> DBM : beginTransaction(em)
   RC -> TDAO : findById(taskId)
   activate TDAO
   TDAO --> RC : task
   deactivate TDAO
   note right of RC : Fixed lock order (NFR-11):\nevent -> task -> resources by ascending ID
-  RC -> EDAO : lockForUpdate(conn, eventId)
+  RC -> EDAO : lockForUpdate(em, eventId)
   activate EDAO
   EDAO --> RC : event
   deactivate EDAO
-  RC -> TDAO : lockForUpdate(conn, taskId)
+  RC -> TDAO : lockForUpdate(em, taskId)
   activate TDAO
   TDAO --> RC : task [READY]
   deactivate TDAO
-  RC -> RDAO : lockForUpdate(conn, sortedIds)
+  RC -> RDAO : lockForUpdate(em, sortedIds)
   activate RDAO
-  note right of RDAO : SELECT ... FROM resource\nWHERE id IN (...) ORDER BY id\nFOR UPDATE  (pessimistic lock)
+  note right of RDAO : PESSIMISTIC_WRITE lock:\nHibernate sends SELECT ... FROM Resource\nWHERE resource_id IN (...)\nORDER BY resource_id FOR UPDATE
   RDAO --> RC : resources [all AVAILABLE]
   deactivate RDAO
   loop for each resource in the package
-    RC -> RDAO : updateStatus(conn, resourceId, status = RESERVED)
+    RC -> RDAO : updateStatus(em, resourceId, status = RESERVED)
     create entity "assignment :\nAssignment" as ASG
     RC -> ASG : <<create>>
-    RC -> ADAO : insert(conn, assignment)
+    RC -> ADAO : insert(em, assignment)
   end
-  RC -> TDAO : updateStatus(conn, taskId, status = ACTIVE)
-  RC -> DBM : commit(conn)
+  RC -> TDAO : updateStatus(em, taskId, status = ACTIVE)
+  RC -> DBM : commit(em)
   RC --> RC : true
   deactivate RC
-  RC -> AUD : record(userId, action, targetType, targetId, details)
+  RC -> AUD : record(userId, eventId, action, targetType, targetId, details)
   RC --> SRV : response [success]
   deactivate RC
   SRV ->> NA : handleMessageFromServer(msg)
@@ -129,33 +129,33 @@ else b) Race Condition - A and B reserve packages that share resource R at the s
   note over SRV, RC : OCSF serves each client on its own thread:\nthread A (Dispatcher A) and thread B (Dispatcher B) run in parallel
   SRV -> RC : reservePackage(taskId, resourceIds, dispatcherId)
   activate RC
-  note right of RC : thread A (connA):\nlocks event -> task (NFR-11),\nthen locks resources by ascending ID
-  RC -> DBM : beginTransaction(conn)
-  RC -> RDAO : lockForUpdate(conn, sortedIds)
+  note right of RC : thread A (its own EntityManager):\nlocks event -> task (NFR-11),\nthen locks resources by ascending ID
+  RC -> DBM : beginTransaction(em)
+  RC -> RDAO : lockForUpdate(em, sortedIds)
   RDAO --> RC : resources [R AVAILABLE] - thread A holds the row lock on R
   SRV -> RC : reservePackage(taskId, resourceIds, dispatcherId)
-  note right of RC : thread B (connB):\nlocks its event -> task (NFR-11),\nthen attempts to lock resources by ascending ID
-  RC -> DBM : beginTransaction(conn)
-  RC -> RDAO : lockForUpdate(conn, sortedIds)
+  note right of RC : thread B (its own EntityManager):\nlocks its event -> task (NFR-11),\nthen attempts to lock resources by ascending ID
+  RC -> DBM : beginTransaction(em)
+  RC -> RDAO : lockForUpdate(em, sortedIds)
   note right of RDAO : thread B is BLOCKED on the\nrow lock of R until thread A ends
   alt thread A: all locked resources are AVAILABLE (wins the lock)
     loop for each resource in package A
-      RC -> RDAO : updateStatus(conn, resourceId, status = RESERVED)
-      RC -> ADAO : insert(conn, assignment)
+      RC -> RDAO : updateStatus(em, resourceId, status = RESERVED)
+      RC -> ADAO : insert(em, assignment)
     end
-    RC -> TDAO : updateStatus(conn, taskId, status = ACTIVE)
-    RC -> DBM : commit(conn)
-    note right of DBM : commit releases the lock on R
-    RC -> AUD : record(userId, action, targetType, targetId, details)
+    RC -> TDAO : updateStatus(em, taskId, status = ACTIVE)
+    RC -> DBM : commit(em)
+    note right of DBM : commit sends the UPDATEs\nand releases the lock on R
+    RC -> AUD : record(userId, eventId, action, targetType, targetId, details)
     RC --> SRV : response [success]
     SRV ->> NA : handleMessageFromServer(msg)
     NA -> SA : onResponse(response)
     SA -> SA : showMessage(message)
   else thread B: lock acquired after A's commit, R is already RESERVED
     RDAO --> RC : resources [R RESERVED]
-    RC -> DBM : rollback(conn)
+    RC -> DBM : rollback(em)
     note right of DBM : all-or-nothing (FR-02, FR-12):\nnone of B's resources is reserved,\ntask B stays READY
-    RC -> AUD : record(userId, action, targetType, targetId, details)
+    RC -> AUD : record(userId, eventId, action, targetType, targetId, details)
     RC --> SRV : response [conflict: R unavailable]
     SRV ->> NB : handleMessageFromServer(msg)
     NB -> SB : onResponse(response)
@@ -188,9 +188,9 @@ else c) Dispatcher cancels a task
   activate SRV
   SRV -> TC : cancelTask(taskId, confirmed = false, dispatcherId)
   activate TC
-  TC -> DBM : getConnection()
-  DBM --> TC : conn
-  TC -> TDAO : findDependents(conn, taskId)
+  TC -> DBM : getEntityManager()
+  DBM --> TC : em
+  TC -> TDAO : findDependents(em, taskId)
   TDAO --> TC : dependents
   TC --> SRV : response [confirmation needed: N dependent tasks]
   deactivate TC
@@ -207,25 +207,25 @@ else c) Dispatcher cancels a task
     activate SRV
     SRV -> TC : cancelTask(taskId, confirmed = true, dispatcherId)
     activate TC
-    TC -> DBM : beginTransaction(conn)
-    TC -> EDAO : lockForUpdate(conn, eventId)
-    TC -> TDAO : lockForUpdate(conn, taskId)
-    TC -> TDAO : findDependents(conn, taskId)
+    TC -> DBM : beginTransaction(em)
+    TC -> EDAO : lockForUpdate(em, eventId)
+    TC -> TDAO : lockForUpdate(em, taskId)
+    TC -> TDAO : findDependents(em, taskId)
     TDAO --> TC : dependents
     loop for the task and each dependent task that is not final
-      TC -> TC : releaseTaskResources(conn, taskId)
+      TC -> TC : releaseTaskResources(em, taskId)
       activate TC
-      TC -> ADAO : findOpenByTask(conn, taskId)
+      TC -> ADAO : findOpenByTask(em, taskId)
       ADAO --> TC : openAssignments
       loop for each open assignment
-        TC -> RDAO : updateStatus(conn, resourceId, status = AVAILABLE)
-        TC -> ADAO : close(conn, assignmentId, endTime)
+        TC -> RDAO : updateStatus(em, resourceId, status = AVAILABLE)
+        TC -> ADAO : close(em, assignmentId, endTime)
       end
       deactivate TC
-      TC -> TDAO : updateStatus(conn, taskId, status = CANCELLED)
+      TC -> TDAO : updateStatus(em, taskId, status = CANCELLED)
     end
-    TC -> DBM : commit(conn)
-    TC -> AUD : record(userId, action, targetType, targetId, details)
+    TC -> DBM : commit(em)
+    TC -> AUD : record(userId, eventId, action, targetType, targetId, details)
     TC --> SRV : response [cancelled]
     deactivate TC
     SRV ->> NA : handleMessageFromServer(msg)
@@ -255,28 +255,28 @@ else d) Field Commander reports task completion and resources are released
   else a package resource is missing and was not waived (FR-14)
     TC --> SRV : response [rejected: missing resource]
   else assigned Field Commander and the package is complete
-    TC -> DBM : getConnection()
-    DBM --> TC : conn
-    TC -> DBM : beginTransaction(conn)
-    TC -> EDAO : lockForUpdate(conn, eventId)
-    TC -> TDAO : lockForUpdate(conn, taskId)
-    TC -> TC : releaseTaskResources(conn, taskId)
+    TC -> DBM : getEntityManager()
+    DBM --> TC : em
+    TC -> DBM : beginTransaction(em)
+    TC -> EDAO : lockForUpdate(em, eventId)
+    TC -> TDAO : lockForUpdate(em, taskId)
+    TC -> TC : releaseTaskResources(em, taskId)
     note right of TC : same steps as in scenario c):\nresources -> AVAILABLE,\nassignments closed with endTime
-    TC -> TDAO : updateStatus(conn, taskId, status = COMPLETED)
-    TC -> TC : promoteDependentTasks(conn, taskId)
+    TC -> TDAO : updateStatus(em, taskId, status = COMPLETED)
+    TC -> TC : promoteDependentTasks(em, taskId)
     activate TC
-    TC -> TDAO : findDependents(conn, taskId)
+    TC -> TDAO : findDependents(em, taskId)
     TDAO --> TC : dependents
     loop for each dependent task
       TC -> TDAO : findPrerequisites(taskId)
       TDAO --> TC : prerequisites
       opt all prerequisites are COMPLETED
-        TC -> TDAO : updateStatus(conn, taskId, status = READY)
+        TC -> TDAO : updateStatus(em, taskId, status = READY)
       end
     end
     deactivate TC
-    TC -> DBM : commit(conn)
-    TC -> AUD : record(userId, action, targetType, targetId, details)
+    TC -> DBM : commit(em)
+    TC -> AUD : record(userId, eventId, action, targetType, targetId, details)
     TC --> SRV : response [completed]
   end
   deactivate TC
