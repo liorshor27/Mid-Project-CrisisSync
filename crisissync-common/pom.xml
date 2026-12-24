@@ -14,4 +14,13 @@
     <packaging>jar</packaging>
 
     <name>CrisisSync Common (entity + protocol)</name>
+
+    <!-- Only the mapping annotations (@Entity, @Column, ...). Hibernate itself is a server dependency. -->
+    <dependencies>
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+            <version>3.2.0</version>
+        </dependency>
+    </dependencies>
 </project>
