@@ -13,7 +13,7 @@ skinparam class {
 hide empty members
 
 ' =====================================================================
-' INFRASTRUCTURE (external reuse: JavaFX, OCSF, JDBC)
+' INFRASTRUCTURE (external reuse: JavaFX, braude-ocsf-plus, JPA / Hibernate)
 ' =====================================================================
 abstract class Application << (B,#F5C242) boundary >> {
   +start(primaryStage: Stage): void
@@ -30,11 +30,43 @@ abstract class AbstractClient << (C,#5B9BD5) control >> {
   +sendToServer(msg: Object): void
   #handleMessageFromServer(msg: Object): void
 }
-class Connection << (C,#5B9BD5) control >> {
-  +prepareStatement(sql: String): PreparedStatement
-  +setAutoCommit(autoCommit: boolean): void
-  +commit(): void
-  +rollback(): void
+abstract class EnhancedServer << (C,#5B9BD5) control >> {
+  #registerHandler(action: Enum, handler: RequestHandler): void
+  #handleMessageFromClient(msg: Object, client: ConnectionToClient): void
+  #onClientConnected(clientId: String, client: ConnectionToClient): void
+  #onClientDisconnected(clientId: String, client: ConnectionToClient, reason: String): void
+}
+interface RequestHandler << (C,#5B9BD5) control >> {
+  +handle(request: MessageEnvelope, client: ConnectionToClient): MessageEnvelope
+}
+class EnhancedClient << (C,#5B9BD5) control >> {
+  +connect(): void
+  +disconnect(): void
+  +sendRequest(action: Enum, payload: Serializable): CompletableFuture<MessageEnvelope>
+  +onPush(action: Enum, listener: Consumer<MessageEnvelope>): void
+  #handleMessageFromServer(msg: Object): void
+}
+class MessageEnvelope << (E,#70AD47) entity >> {
+  -action: String
+  -correlationId: String
+  -status: ResponseStatus
+  -payload: Serializable
+  -errorMessage: String
+  +isPush(): boolean
+  +isOk(): boolean
+}
+enum ResponseStatus << (E,#70AD47) entity >> {
+  OK
+  CONFLICT
+  NOT_FOUND
+  BAD_REQUEST
+  ERROR
+}
+interface EntityManager << (C,#5B9BD5) control >> {
+  +createQuery(jpql: String, resultClass: Class): TypedQuery
+  +find(entityClass: Class, id: Object): Object
+  +getTransaction(): EntityTransaction
+  +close(): void
 }
 
 ' =====================================================================
@@ -107,8 +139,8 @@ class ReportScreen << (B,#F5C242) boundary >> {
 class CrisisSyncClient << (C,#5B9BD5) control >> {
   -loggedInUser: User
   +connect(host: String, port: int): void
+  +disconnect(): void
   +sendRequest(request: Request): void
-  #handleMessageFromServer(msg: Object): void
   +addUpdateListener(listener: UpdateListener): void
 }
 abstract class UpdateListener << (B,#F5C242) boundary >> {
@@ -177,6 +209,9 @@ class UpdateNotification << (E,#70AD47) entity >> {
   -targetId: int
   -newStatus: String
   -timestamp: LocalDateTime
+}
+enum PushType << (E,#70AD47) entity >> {
+  DATA_UPDATED
 }
 enum RequestType << (E,#70AD47) entity >> {
   LOGIN
@@ -392,9 +427,10 @@ class SettlementSystemAdapter << (B,#F5C242) boundary >> {
 ' =====================================================================
 class CrisisSyncServer << (C,#5B9BD5) control >> {
   -connectedClients: List<ConnectionToClient>
-  #handleMessageFromClient(msg: Object, client: ConnectionToClient): void
-  #clientConnected(client: ConnectionToClient): void
-  #clientDisconnected(client: ConnectionToClient): void
+  #onClientConnected(clientId: String, client: ConnectionToClient): void
+  #onClientDisconnected(clientId: String, client: ConnectionToClient, reason: String): void
+  -toEnvelope(request: MessageEnvelope, response: Response): MessageEnvelope
+  +closeDatabase(): void
   +broadcastUpdate(update: UpdateNotification): void
   +addServerListener(listener: ServerActivityListener): void
 }
@@ -431,8 +467,8 @@ class TaskController << (C,#5B9BD5) control >> {
   -isAssignedCommander(taskId: int, commanderId: int): boolean
   -hasMissingResource(taskId: int): boolean
   -createsCycle(taskId: int, prerequisiteId: int): boolean
-  -releaseTaskResources(conn: Connection, taskId: int): void
-  -promoteDependentTasks(conn: Connection, taskId: int): void
+  -releaseTaskResources(em: EntityManager, taskId: int): void
+  -promoteDependentTasks(em: EntityManager, taskId: int): void
 }
 class ReservationController << (C,#5B9BD5) control >> {
   -MAX_ATTEMPTS: int = 3
@@ -479,7 +515,7 @@ class UtilizationReportGenerator << (C,#5B9BD5) control >> {
   +generate(month: YearMonth): Report
 }
 class AuditController << (C,#5B9BD5) control >> {
-  +record(userId: int, action: String, targetType: String, targetId: int, details: String): void
+  +record(userId: int, eventId: Integer, action: String, targetType: String, targetId: int, details: String): void
   +getTimeline(eventId: int): List<AuditLogEntry>
 }
 class DataLoadController << (C,#5B9BD5) control >> {
@@ -487,16 +523,15 @@ class DataLoadController << (C,#5B9BD5) control >> {
 }
 
 ' =====================================================================
-' SERVER - DATA ACCESS (JDBC / DAO)
+' SERVER - DATA ACCESS (JPA / DAO)
 ' =====================================================================
 class DBConnectionManager << (C,#5B9BD5) control >> {
-  -url: String
-  -user: String
-  -password: String
-  +getConnection(): Connection
-  +beginTransaction(conn: Connection): void
-  +commit(conn: Connection): void
-  +rollback(conn: Connection): void
+  -entityManagerFactory: EntityManagerFactory
+  +getEntityManager(): EntityManager
+  +beginTransaction(em: EntityManager): void
+  +commit(em: EntityManager): void
+  +rollback(em: EntityManager): void
+  +close(): void
 }
 class UserDAO << (C,#5B9BD5) control >> {
   +findByUsername(username: String): User
@@ -506,36 +541,36 @@ class UserDAO << (C,#5B9BD5) control >> {
 class EventDAO << (C,#5B9BD5) control >> {
   +insert(event: EmergencyEvent): int
   +findById(eventId: int): EmergencyEvent
-  +lockForUpdate(conn: Connection, eventId: int): EmergencyEvent
-  +updateStatus(conn: Connection, eventId: int, status: EventStatus): void
+  +lockForUpdate(em: EntityManager, eventId: int): EmergencyEvent
+  +updateStatus(em: EntityManager, eventId: int, status: EventStatus): void
   +findOpen(): List<EmergencyEvent>
   +findClosedInMonth(month: YearMonth): List<EmergencyEvent>
   +findByFilter(from: LocalDate, to: LocalDate, type: EventType, status: EventStatus): List<EmergencyEvent>
 }
 class TaskDAO << (C,#5B9BD5) control >> {
-  +insert(conn: Connection, task: Task): int
+  +insert(em: EntityManager, task: Task): int
   +findById(taskId: int): Task
-  +lockForUpdate(conn: Connection, taskId: int): Task
-  +updateStatus(conn: Connection, taskId: int, status: TaskStatus): void
+  +lockForUpdate(em: EntityManager, taskId: int): Task
+  +updateStatus(em: EntityManager, taskId: int, status: TaskStatus): void
   +findByEvent(eventId: int): List<Task>
-  +findDependents(conn: Connection, taskId: int): List<Task>
+  +findDependents(em: EntityManager, taskId: int): List<Task>
   +findPrerequisites(taskId: int): List<Task>
-  +insertPrerequisite(conn: Connection, taskId: int, prerequisiteId: int): void
+  +insertPrerequisite(em: EntityManager, taskId: int, prerequisiteId: int): void
   +findCompletedByEvents(eventIds: List<Integer>): List<Task>
 }
 class ResourceDAO << (C,#5B9BD5) control >> {
-  +lockForUpdate(conn: Connection, sortedIds: List<Integer>): List<Resource>
-  +updateStatus(conn: Connection, resourceId: int, status: ResourceStatus): void
+  +lockForUpdate(em: EntityManager, sortedIds: List<Integer>): List<Resource>
+  +updateStatus(em: EntityManager, resourceId: int, status: ResourceStatus): void
   +findAvailableFor(requirement: ResourceRequirement): List<Resource>
   +updateLocation(resourceId: int, location: Location): void
   +findById(resourceId: int): Resource
   +findAll(): List<Resource>
-  +updateStation(conn: Connection, resourceId: int, stationId: int): void
+  +updateStation(em: EntityManager, resourceId: int, stationId: int): void
 }
 class AssignmentDAO << (C,#5B9BD5) control >> {
-  +insert(conn: Connection, assignment: Assignment): void
-  +close(conn: Connection, assignmentId: int, endTime: LocalDateTime): void
-  +findOpenByTask(conn: Connection, taskId: int): List<Assignment>
+  +insert(em: EntityManager, assignment: Assignment): void
+  +close(em: EntityManager, assignmentId: int, endTime: LocalDateTime): void
+  +findOpenByTask(em: EntityManager, taskId: int): List<Assignment>
 }
 class AuditLogDAO << (C,#5B9BD5) control >> {
   +insert(entry: AuditLogEntry): void
@@ -546,7 +581,7 @@ class ReportDAO << (C,#5B9BD5) control >> {
   +find(type: ReportType, month: YearMonth): Report
 }
 class SettlementDAO << (C,#5B9BD5) control >> {
-  +insert(conn: Connection, record: SettlementRecord): void
+  +insert(em: EntityManager, record: SettlementRecord): void
 }
 
 ' =====================================================================
@@ -554,8 +589,10 @@ class SettlementDAO << (C,#5B9BD5) control >> {
 ' =====================================================================
 Application <|-- ClientApp
 Application <|-- ServerApp
-AbstractClient <|-- CrisisSyncClient
-AbstractServer <|-- CrisisSyncServer
+AbstractClient <|-- EnhancedClient
+EnhancedClient <|-- CrisisSyncClient
+AbstractServer <|-- EnhancedServer
+EnhancedServer <|-- CrisisSyncServer
 UpdateListener <|-- EventStatusScreen
 UpdateListener <|-- ResourceManagementScreen
 UpdateListener <|-- CrewMemberScreen
@@ -599,6 +636,14 @@ CrisisSyncClient "1" -- "0..*" Request : sends
 CrisisSyncClient "1" -- "0..*" Response : receives
 CrisisSyncClient "1" -- "0..*" UpdateNotification : receives
 
+' OCSF+: every message travels inside a MessageEnvelope
+EnhancedClient "1" -- "0..*" MessageEnvelope : exchanges
+EnhancedServer "1" -- "0..*" MessageEnvelope : exchanges
+EnhancedServer "1" -- "0..*" RequestHandler : dispatches to
+MessageEnvelope "1" -- "0..1" Request : carries
+MessageEnvelope "1" -- "0..1" Response : carries
+MessageEnvelope "1" -- "0..1" UpdateNotification : carries
+
 ' =====================================================================
 ' SERVER: boundary -- control
 ' =====================================================================
@@ -627,7 +672,7 @@ ResourceController "0..*" -- "1" AuditController : records via
 AuditController "1" -- "1" CrisisSyncServer : reports entries to
 
 ' =====================================================================
-' SERVER control -- DAO -- JDBC
+' SERVER control -- DAO -- JPA
 ' =====================================================================
 AuthenticationController "1" -- "1" UserDAO : uses
 EventController "1" -- "1" EventDAO : uses
@@ -650,15 +695,16 @@ ReportController "1" -- "1" ReportDAO : uses
 AuditController "1" -- "1" AuditLogDAO : uses
 DataLoadController "1" -- "1" UserDAO : loads into
 DataLoadController "1" -- "1" ResourceDAO : loads into
-DBConnectionManager "1" -- "0..*" Connection : opens
-UserDAO "0..*" -- "1" DBConnectionManager : gets connection from
-EventDAO "0..*" -- "1" DBConnectionManager : gets connection from
-TaskDAO "0..*" -- "1" DBConnectionManager : gets connection from
-ResourceDAO "0..*" -- "1" DBConnectionManager : gets connection from
-AssignmentDAO "0..*" -- "1" DBConnectionManager : gets connection from
-AuditLogDAO "0..*" -- "1" DBConnectionManager : gets connection from
-ReportDAO "0..*" -- "1" DBConnectionManager : gets connection from
-SettlementDAO "0..*" -- "1" DBConnectionManager : gets connection from
+CrisisSyncServer "1" -- "1" DBConnectionManager : creates and closes
+DBConnectionManager "1" -- "0..*" EntityManager : opens
+UserDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+EventDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+TaskDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+ResourceDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+AssignmentDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+AuditLogDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+ReportDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
+SettlementDAO "0..*" -- "1" DBConnectionManager : gets EntityManager from
 
 ' =====================================================================
 ' control / DAO -- entity
@@ -686,6 +732,7 @@ User "0..1" -- "0..1" CrewMember : acts as
 EmergencyEvent "1" -- "0..*" SettlementRecord : settled by
 SettlementRecord "1" *-- "1" CostSummary : bills
 User "1" -- "0..*" AuditLogEntry : performs
+EmergencyEvent "0..1" -- "0..*" AuditLogEntry : documented by
 
 ' =====================================================================
 ' DESIGN PATTERN NOTE
