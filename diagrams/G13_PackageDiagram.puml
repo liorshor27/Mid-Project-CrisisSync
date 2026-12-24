@@ -1,6 +1,5 @@
 @startuml
 ' CrisisSync - Package Diagram (Group 13)
-' Matches the Package Diagram in G13_Assignment2.vpp.
 ' Aligned with diagrams/ECB_Class_Diagram.puml (every class belongs to exactly one package).
 title CrisisSync - Package Diagram (Layered Architecture, Group 13)
 set separator none
@@ -32,13 +31,13 @@ package server.dao {
 }
 
 ' ---------- Row 4: Infrastructure (external) ----------
-package ocsf.client {
+package "braude-ocsf-plus" as ocsfplus {
 }
 package javafx {
 }
-package jdbc {
+package jakarta.persistence {
 }
-package ocsf.server {
+package jdbc {
 }
 
 ' ---------- Dependencies (all point downward: no cycles) ----------
@@ -49,7 +48,7 @@ client.boundary ..> common.entity : <<import>>
 client.boundary ..> javafx : <<import>>
 client.control ..> common.protocol : <<import>>
 client.control ..> common.entity : <<import>>
-client.control ..> ocsf.client : <<import>>
+client.control ..> ocsfplus : <<import>>
 
 ' Server side
 server.boundary ..> server.control : <<import>>
@@ -59,18 +58,23 @@ server.boundary ..> jdbc : <<access>>
 server.control ..> server.dao : <<import>>
 server.control ..> common.protocol : <<import>>
 server.control ..> common.entity : <<import>>
-server.control ..> ocsf.server : <<import>>
+server.control ..> ocsfplus : <<import>>
+server.control ..> jakarta.persistence : <<import>>
 server.control ..> jdbc : <<access>>
 server.dao ..> common.entity : <<import>>
+server.dao ..> jakarta.persistence : <<import>>
 server.dao ..> jdbc : <<import>>
+
+' Common: the entity classes carry the mapping annotations (@Entity, @Column, ...)
+common.entity ..> jakarta.persistence : <<import>>
 
 ' ---------- Layout only (invisible): keep the rows in left-to-right order ----------
 client.boundary -[hidden]right-> server.boundary
 client.control -[hidden]right-> server.control
 common.protocol -[hidden]right-> common.entity
-ocsf.client -[hidden]right-> javafx
-javafx -[hidden]right-> jdbc
-jdbc -[hidden]right-> ocsf.server
+ocsfplus -[hidden]right-> javafx
+javafx -[hidden]right-> jakarta.persistence
+jakarta.persistence -[hidden]right-> jdbc
 
 note left of client.control
   UpdateListener lives here and the screens
@@ -89,7 +93,10 @@ end note
 
 note bottom of server.dao
   Only the server talks to MySQL.
-  jdbc = java.sql + MySQL Connector/J.
-  Clients reach data only through OCSF messages.
+  jakarta.persistence = JPA + Hibernate ORM.
+  jdbc = java.sql + MySQL Connector/J (used by Hibernate).
+  The client has only the mapping annotations of
+  common.entity: no Hibernate and no JDBC driver.
+  Clients reach data only through OCSF+ messages.
 end note
 @enduml
