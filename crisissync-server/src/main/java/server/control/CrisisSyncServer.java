@@ -2,10 +2,14 @@ package server.control;
 
 import common.entity.AuditLogEntry;
 import common.entity.ResourceStatus;
+import common.protocol.PushType;
 import common.protocol.Request;
+import common.protocol.RequestType;
 import common.protocol.Response;
 import common.protocol.UpdateNotification;
-import ocsf.server.AbstractServer;
+import il.ac.braude.ocsfplus.protocol.MessageEnvelope;
+import il.ac.braude.ocsfplus.server.EnhancedServer;
+import il.ac.braude.ocsfplus.server.RequestHandler;
 import ocsf.server.ConnectionToClient;
 import server.dao.DBConnectionManager;
 
@@ -23,8 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The OCSF server of CrisisSync. Receives Requests from the clients,
  * answers each client with a Response and pushes UpdateNotifications to all clients.
  */
-// Extends AbstractServer to handle TCP networking while keeping business and DB logic separated
-public class CrisisSyncServer extends AbstractServer {
+// Extends EnhancedServer (OCSF+), which routes each request to the handler registered for its type
+public class CrisisSyncServer extends EnhancedServer {
 
     // Keys used to store client network metadata inside ConnectionToClient's savedInfo map
     private static final String INFO_ADDRESS = "address";
@@ -53,30 +57,37 @@ public class CrisisSyncServer extends AbstractServer {
         // Fail fast: the server does not start without a working database connection
         this.dbManager = new DBConnectionManager(dbUrl, dbUser, dbPassword);
         this.resourceController = new ResourceController(dbManager);
+
+        // The request types the prototype supports; EnhancedServer answers any other type with an error
+        register(RequestType.GET_RESOURCES, (request, client) -> handleGetResources(client));
+        register(RequestType.UPDATE_RESOURCE, this::handleUpdateResource);
     }
 
-    // Routes incoming client messages by RequestType and sends a Response back to the requester
-    @Override
-    protected void handleMessageFromClient(Object msg, ConnectionToClient client) {
-        if (!(msg instanceof Request request)) {
-            record("UNKNOWN_MESSAGE", describe(client) + " sent " + msg);
-            return;
-        }
-        record("REQUEST_RECEIVED", request.getType() + " from " + describe(client));
+    /** The business part of a request handler: gets the client's Request and returns the Response. */
+    @FunctionalInterface
+    private interface RequestAction {
+        Response handle(Request request, ConnectionToClient client);
+    }
 
-        // Dispatch supported prototype commands; reject all other request types cleanly
-        Response response = switch (request.getType()) {
-            case GET_RESOURCES -> handleGetResources(client);
-            case UPDATE_RESOURCE -> handleUpdateResource(request, client);
-            default -> new Response(request.getType(), false,
-                    "Request type " + request.getType() + " is not supported by the prototype", null);
+    // Adds the steps shared by all request types: logging, unpacking the Request and packing the Response
+    private void register(RequestType type, RequestAction action) {
+        RequestHandler handler = (envelope, client) -> {
+            record("REQUEST_RECEIVED", type + " from " + describe(client));
+            Response response = action.handle(envelope.payloadAs(Request.class), client);
+            return toEnvelope(envelope, response);
         };
+        registerHandler(type, handler);
+    }
 
-        try {
-            client.sendToClient(response);
-        } catch (Exception e) {
-            record("SEND_FAILED", "Could not answer " + describe(client) + ": " + e.getMessage());
+    // Converts the Response to the matching OCSF+ status: OK, CONFLICT or ERROR
+    private static MessageEnvelope toEnvelope(MessageEnvelope request, Response response) {
+        if (response.isSuccess()) {
+            return MessageEnvelope.ok(request, response);
         }
+        if (response.getMessage().startsWith(ResourceController.CONFLICT_PREFIX)) {
+            return MessageEnvelope.conflict(request, response.getMessage());
+        }
+        return MessageEnvelope.error(request, response.getMessage());
     }
 
     // Loads all resources from the database and logs the read operation
@@ -117,9 +128,9 @@ public class CrisisSyncServer extends AbstractServer {
         return response;
     }
 
-    // Called by OCSF when a new client connects; caches IP/hostname and updates listeners
+    // Called by OCSF+ when a new client connects; caches IP/hostname and updates listeners
     @Override
-    protected void clientConnected(ConnectionToClient client) {
+    protected void onClientConnected(String clientId, ConnectionToClient client) {
         // Save the address now: after a disconnect the socket (and its address) is gone.
         InetAddress address = client.getInetAddress();
         client.setInfo(INFO_ADDRESS, address.getHostAddress());
@@ -133,9 +144,13 @@ public class CrisisSyncServer extends AbstractServer {
         fireClientListChanged();
     }
 
-    // Called when a client disconnects; prevents duplicate handling if already removed
+    /**
+     * Called by OCSF+ both for a clean disconnect and for a lost connection
+     * (OCSF reports a client that closed its window as a connection error).
+     * Prevents duplicate handling if the client was already removed.
+     */
     @Override
-    protected synchronized void clientDisconnected(ConnectionToClient client) {
+    protected void onClientDisconnected(String clientId, ConnectionToClient client, String reason) {
         if (!connectedClients.remove(client)) {
             return; // already handled
         }
@@ -144,15 +159,6 @@ public class CrisisSyncServer extends AbstractServer {
         }
         record("CLIENT_DISCONNECTED", describe(client));
         fireClientListChanged();
-    }
-
-    /**
-     * OCSF reports a client that closed its window (connection reset) as an exception,
-     * not as a disconnect, so both cases are handled the same way.
-     */
-    @Override
-    protected synchronized void clientException(ConnectionToClient client, Throwable exception) {
-        clientDisconnected(client);
     }
 
     // Called by OCSF after the server was stopped and all clients were disconnected
@@ -168,7 +174,7 @@ public class CrisisSyncServer extends AbstractServer {
 
     // Sends a live UpdateNotification to all currently connected clients
     public void broadcastUpdate(UpdateNotification update) {
-        sendToAllClients(update);
+        sendToAllClients(MessageEnvelope.push(PushType.DATA_UPDATED, update));
     }
 
     // Registers a listener (e.g., ServerMonitorScreen) to receive log entries and client list updates
