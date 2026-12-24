@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
+             version="3.0">
+
+    <!-- The MySQL URL, user and password are typed in the server monitor (see DBConnectionManager), never stored here. -->
+    <persistence-unit name="crisissync" transaction-type="RESOURCE_LOCAL">
+        <!-- Every new entity class must be added to this list -->
+        <class>common.entity.Location</class>
+        <class>common.entity.Resource</class>
+        <class>common.entity.CrewMember</class>
+        <class>common.entity.Equipment</class>
+
+        <properties>
+            <!-- Compare the entities with the tables at startup. Hibernate never creates or changes tables:
+                 they are created only by sql/crisissync_schema.sql -->
+            <property name="hibernate.hbm2ddl.auto" value="validate"/>
+        </properties>
+    </persistence-unit>
+</persistence>
