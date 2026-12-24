@@ -10,7 +10,6 @@ import ocsf.server.ConnectionToClient;
 import server.dao.DBConnectionManager;
 
 import java.net.InetAddress;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -46,15 +45,13 @@ public class CrisisSyncServer extends AbstractServer {
      * The screen passes only the connection details; the DAO layer stays behind this class
      * (server.boundary never depends on server.dao).
      *
-     * @throws SQLException if MySQL cannot be reached with the given connection details
+     * @throws SQLException if MySQL cannot be reached with the given connection details,
+     *                      or if its tables do not match the entity classes
      */
     public CrisisSyncServer(int port, String dbUrl, String dbUser, String dbPassword) throws SQLException {
         super(port);
+        // Fail fast: the server does not start without a working database connection
         this.dbManager = new DBConnectionManager(dbUrl, dbUser, dbPassword);
-        // Verify database connectivity immediately before allowing the server to start
-        try (Connection ignored = dbManager.getConnection()) {
-            // Fail fast: the server does not start without a working database connection.
-        }
         this.resourceController = new ResourceController(dbManager);
     }
 
@@ -82,10 +79,10 @@ public class CrisisSyncServer extends AbstractServer {
         }
     }
 
-    // Loads all equipment items from the database and logs the read operation
+    // Loads all resources from the database and logs the read operation
     private Response handleGetResources(ConnectionToClient client) {
         Response response = resourceController.getAllResources();
-        record("DB_READ", "SELECT ... FROM Equipment for " + describe(client) + " -> " + response.getMessage());
+        record("DB_READ", "SELECT ... FROM Resource for " + describe(client) + " -> " + response.getMessage());
         return response;
     }
 
@@ -103,8 +100,8 @@ public class CrisisSyncServer extends AbstractServer {
                 equipmentId, status, stationId, request.getUserId());
 
         if (response.isSuccess()) {
-            record("LOCK_WON + DB_WRITE", describe(client) + " got the lock: UPDATE Equipment SET status = "
-                    + status + ", current_station_id = " + stationId + " WHERE equipment_id = " + equipmentId
+            record("LOCK_WON + DB_WRITE", describe(client) + " got the lock: UPDATE status = "
+                    + status + ", current_station_id = " + stationId + " for equipment " + equipmentId
                     + " -> COMMIT");
 
             // Live sync: every connected client (including this one) reloads its table.
@@ -156,6 +153,17 @@ public class CrisisSyncServer extends AbstractServer {
     @Override
     protected synchronized void clientException(ConnectionToClient client, Throwable exception) {
         clientDisconnected(client);
+    }
+
+    // Called by OCSF after the server was stopped and all clients were disconnected
+    @Override
+    protected void serverClosed() {
+        closeDatabase();
+    }
+
+    // Closes the database connections; also used when the server could not start listening
+    public void closeDatabase() {
+        dbManager.close();
     }
 
     // Sends a live UpdateNotification to all currently connected clients

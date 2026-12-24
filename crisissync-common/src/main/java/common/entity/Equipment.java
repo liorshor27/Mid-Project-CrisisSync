@@ -1,28 +1,44 @@
 package common.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+
 import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * An equipment item. Maps one row of the prototype table crisissync_proto.Equipment:
- * equipment_id -> resourceId, status -> status, equipment_type -> equipmentType,
- * current_station_id -> currentStationId, engine_hours -> engineHours,
- * last_status_update -> lastStatusUpdate, version -> version.
+ * An equipment item. Mapped by Hibernate to the table crisissync.Equipment;
+ * the id, the status and the location are in the table Resource (see Resource).
  */
 // Extends Resource to inherit shared fields (resourceId, currentLocation, status)
+@Entity
+@DiscriminatorValue("EQUIPMENT")
 public class Equipment extends Resource {
 
     // Ensures compatibility during object serialization/deserialization across versions
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // Equipment type cannot be changed after creation
-    private final EquipmentType equipmentType;
+    // Equipment type cannot be changed after creation (no setter)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "equipment_type")
+    private EquipmentType equipmentType;
+    @Column(name = "current_station_id")
     private int currentStationId;
+    @Column(name = "engine_hours")
     private int engineHours;
+    @Column(name = "last_status_update")
     private LocalDateTime lastStatusUpdate;
     /** Update counter, incremented on every update. Race Conditions are prevented by pessimistic locking (SELECT ... FOR UPDATE in ResourceDAO). */
+    @Column(name = "version")
     private int version;
+
+    // Required by Hibernate
+    protected Equipment() {
+    }
 
     // Initializes inherited Resource fields along with Equipment-specific attributes
     public Equipment(int resourceId, Location currentLocation, ResourceStatus status,
@@ -36,7 +52,7 @@ public class Equipment extends Resource {
         this.version = version;
     }
 
-    // Read-only getter for equipmentType (no setter because the field is final)
+    // Read-only getter for equipmentType (the type of an item never changes)
     public EquipmentType getEquipmentType() {
         return equipmentType;
     }
