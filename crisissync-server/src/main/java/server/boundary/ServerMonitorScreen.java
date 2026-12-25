@@ -36,7 +36,7 @@ public class ServerMonitorScreen extends ServerActivityListener {
 
     // UI input fields with default values for port and MySQL connection
     private final TextField portField = new TextField("5555");
-    private final TextField dbUrlField = new TextField("jdbc:mysql://localhost:3306/crisissync_proto");
+    private final TextField dbUrlField = new TextField("jdbc:mysql://localhost:3306/crisissync");
     private final TextField dbUserField = new TextField("root");
     private final PasswordField dbPasswordField = new PasswordField();
 
@@ -116,6 +116,7 @@ public class ServerMonitorScreen extends ServerActivityListener {
             server.listen();
         } catch (IOException e) {
             appendLog("Cannot listen on port " + port + ": " + e.getMessage());
+            server.closeDatabase();
             server = null;
             return;
         }
@@ -167,4 +168,4 @@ public class ServerMonitorScreen extends ServerActivityListener {
         dbUserField.setDisable(running);
         dbPasswordField.setDisable(running);
     }
-}
+}
