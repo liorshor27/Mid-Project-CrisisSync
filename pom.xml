@@ -20,6 +20,8 @@
         <module>crisissync-server</module>
         <!-- client.boundary + client.control: talks to the server through OCSF only -->
         <module>crisissync-client</module>
+
+        <module>crisissync-client-ui</module>
     </modules>
 
     <properties>
