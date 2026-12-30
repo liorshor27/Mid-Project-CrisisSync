@@ -12,16 +12,14 @@
     <name>CrisisSync - Distributed Prototype (Group 13)</name>
 
     <modules>
-        <!-- Course communication framework (OCSF core + OCSF+), used as is: do not edit its classes -->
-        <module>braude-ocsf-plus</module>
+        <!-- OCSF core classes (AbstractServer, ConnectionToClient, AbstractClient), unchanged -->
+        <module>ocsf</module>
         <!-- common.entity + common.protocol: shared by client and server -->
         <module>crisissync-common</module>
         <!-- server.boundary + server.control + server.dao: the ONLY module that talks to MySQL -->
         <module>crisissync-server</module>
         <!-- client.boundary + client.control: talks to the server through OCSF only -->
         <module>crisissync-client</module>
-
-        <module>crisissync-client-ui</module>
     </modules>
 
     <properties>

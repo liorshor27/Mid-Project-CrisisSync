@@ -29,7 +29,13 @@ public class LoginClientController {
      * The prototype has no user accounts, so logout only closes the connection.
      */
     public void logout() {
-        // Does nothing if the connection is already closed
-        client.disconnect();
+        // Check if the socket is open before attempting to close it
+        if (client.isConnected()) {
+            try {
+                client.closeConnection();
+            } catch (IOException ignored) {
+                // Ignore socket errors since the connection is being dropped anyway
+            }
+        }
     }
 }

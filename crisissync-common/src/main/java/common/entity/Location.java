@@ -1,8 +1,5 @@
 package common.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Embeddable;
-
 import java.io.Serial;
 import java.io.Serializable;
 
@@ -10,8 +7,6 @@ import java.io.Serializable;
  * A geographic location (event location or resource location).
  */
 // Implements Serializable so Location objects can be transmitted over the network
-// Embeddable: stored as columns inside the row of the owning entity, not in a table of its own
-@Embeddable
 public class Location implements Serializable {
 
     // Ensures compatibility during object serialization/deserialization across versions
@@ -21,17 +16,10 @@ public class Location implements Serializable {
     // Average radius of the Earth in kilometers, used for distance calculations
     private static final double EARTH_RADIUS_KM = 6371.0;
 
-    // Coordinates and human-readable address (no setters; not final because Hibernate fills the fields)
-    @Column(name = "latitude", columnDefinition = "decimal(9,6)")
-    private double latitude;
-    @Column(name = "longitude", columnDefinition = "decimal(9,6)")
-    private double longitude;
-    @Column(name = "address")
-    private String address;
-
-    // Required by Hibernate
-    protected Location() {
-    }
+    // Immutable coordinates and human-readable address
+    private final double latitude;
+    private final double longitude;
+    private final String address;
 
     // Initializes the geographic coordinates and address
     public Location(double latitude, double longitude, String address) {
