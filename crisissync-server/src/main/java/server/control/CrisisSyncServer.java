@@ -10,7 +10,6 @@ import ocsf.server.ConnectionToClient;
 import server.dao.DBConnectionManager;
 
 import java.net.InetAddress;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -46,15 +45,13 @@ public class CrisisSyncServer extends AbstractServer {
      * The screen passes only the connection details; the DAO layer stays behind this class
      * (server.boundary never depends on server.dao).
      *
-     * @throws SQLException if MySQL cannot be reached with the given connection details
+     * @throws SQLException if MySQL cannot be reached with the given connection details,
+     *                      or if its tables do not match the entity classes
      */
     public CrisisSyncServer(int port, String dbUrl, String dbUser, String dbPassword) throws SQLException {
         super(port);
+        // Fail fast: the server does not start without a working database connection
         this.dbManager = new DBConnectionManager(dbUrl, dbUser, dbPassword);
-        // Verify database connectivity immediately before allowing the server to start
-        try (Connection ignored = dbManager.getConnection()) {
-            // Fail fast: the server does not start without a working database connection.
-        }
         this.resourceController = new ResourceController(dbManager);
     }
 

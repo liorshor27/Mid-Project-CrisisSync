@@ -26,6 +26,12 @@
             <artifactId>crisissync-common</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- ORM layer: SERVER ONLY. Maps the entities of common.entity to the MySQL tables. -->
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>7.4.18.Final</version>
+        </dependency>
         <!-- MySQL JDBC driver: SERVER ONLY. The client never gets it. -->
         <dependency>
             <groupId>com.mysql</groupId>

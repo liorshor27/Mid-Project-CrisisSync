@@ -1,19 +1,20 @@
 package server.control;
 
+import common.entity.Equipment;
 import common.entity.Resource;
 import common.entity.ResourceStatus;
 import common.protocol.RequestType;
 import common.protocol.Response;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import server.dao.DBConnectionManager;
 import server.dao.ResourceDAO;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Business logic for resources (equipment). Runs the update as one JDBC transaction
+ * Business logic for resources. Runs the update as one Hibernate transaction
  * with a pessimistic row lock, exactly as in sequence diagram SD1:
  * beginTransaction -> lockForUpdate (SELECT ... FOR UPDATE) -> check -> update -> commit / rollback.
  */
@@ -25,21 +26,22 @@ public class ResourceController {
     private final DBConnectionManager dbManager;
     private final ResourceDAO resourceDAO;
 
-    // Initializes the controller with the DB manager and creates the DAO for equipment queries
+    // Initializes the controller with the DB manager and creates the DAO for resource queries
     public ResourceController(DBConnectionManager dbManager) {
         this.dbManager = dbManager;
         this.resourceDAO = new ResourceDAO(dbManager);
     }
 
-    // Loads all equipment items from the database and wraps them in a Response object
+    // Loads all resources from the database and wraps them in a Response object
     public Response getAllResources() {
         try {
             List<Resource> resources = resourceDAO.findAll();
             // Wrap in a new ArrayList to ensure the payload is serializable over OCSF
             return new Response(RequestType.GET_RESOURCES, true,
-                    "Loaded " + resources.size() + " equipment items", new ArrayList<>(resources));
-        } catch (SQLException e) {
-            return new Response(RequestType.GET_RESOURCES, false, "Database error: " + e.getMessage(), null);
+                    "Loaded " + resources.size() + " resources", new ArrayList<>(resources));
+        } catch (PersistenceException e) {
+            return new Response(RequestType.GET_RESOURCES, false,
+                    "Database error: " + DBConnectionManager.rootMessage(e), null);
         }
     }
 
@@ -50,17 +52,23 @@ public class ResourceController {
      * then see RESERVED and get a CONFLICT response (their transaction is rolled back).
      */
     public Response updateEquipmentStatus(int equipmentId, ResourceStatus status, int stationId, int officerId) {
-        Connection conn = null;
+        // The database also rejects such a value; checking here gives the user a clear message
+        if (stationId <= 0) {
+            return new Response(RequestType.UPDATE_RESOURCE, false,
+                    "The station ID must be a positive number", null);
+        }
+
+        EntityManager em = null;
         try {
-            // Open a dedicated DB connection and start a manual JDBC transaction (autoCommit = false)
-            conn = dbManager.getConnection();
-            dbManager.beginTransaction(conn);
+            // Open a dedicated EntityManager for this request and start a transaction
+            em = dbManager.getEntityManager();
+            dbManager.beginTransaction(em);
 
             // Blocks here while another client's transaction holds the lock on this row.
-            List<Resource> locked = resourceDAO.lockForUpdate(conn, List.of(equipmentId));
-            if (locked.isEmpty()) {
-                // Equipment ID does not exist; abort transaction and return failure
-                dbManager.rollback(conn);
+            List<Resource> locked = resourceDAO.lockForUpdate(em, List.of(equipmentId));
+            if (locked.isEmpty() || !(locked.get(0) instanceof Equipment)) {
+                // There is no equipment item with this ID; abort transaction and return failure
+                dbManager.rollback(em);
                 return new Response(RequestType.UPDATE_RESOURCE, false,
                         "Equipment " + equipmentId + " does not exist", null);
             }
@@ -68,47 +76,39 @@ public class ResourceController {
             // Enforce the concurrency rule: only an AVAILABLE item can transition to RESERVED
             Resource current = locked.get(0);
             if (status == ResourceStatus.RESERVED && !current.isAvailable()) {
-                dbManager.rollback(conn);
+                dbManager.rollback(em);
                 return new Response(RequestType.UPDATE_RESOURCE, false,
                         CONFLICT_PREFIX + ": equipment " + equipmentId + " is already " + current.getStatus()
                                 + ". Another client updated it first, your update was cancelled.", null);
             }
 
             // Apply both updates atomically and commit the transaction (releasing the row lock)
-            resourceDAO.updateStatus(conn, equipmentId, status);
-            resourceDAO.updateStation(conn, equipmentId, stationId);
-            dbManager.commit(conn);
+            resourceDAO.updateStatus(em, equipmentId, status);
+            resourceDAO.updateStation(em, equipmentId, stationId);
+            dbManager.commit(em);
             return new Response(RequestType.UPDATE_RESOURCE, true,
                     "Equipment " + equipmentId + " is now " + status + " at station " + stationId, null);
 
-        } catch (SQLException e) {
+        } catch (PersistenceException e) {
             // Undo any partial changes if a database error occurred during the transaction
-            rollbackQuietly(conn);
-            return new Response(RequestType.UPDATE_RESOURCE, false, "Database error: " + e.getMessage(), null);
+            rollbackQuietly(em);
+            return new Response(RequestType.UPDATE_RESOURCE, false,
+                    "Database error: " + DBConnectionManager.rootMessage(e), null);
         } finally {
-            // Always close the connection to return resources and avoid leaks
-            closeQuietly(conn);
-        }
-    }
-
-    // Attempts to roll back the transaction without masking the original exception
-    private void rollbackQuietly(Connection conn) {
-        if (conn != null) {
-            try {
-                dbManager.rollback(conn);
-            } catch (SQLException ignored) {
-                // the connection is closed right after
+            // Always close the EntityManager, which returns its connection to the pool
+            if (em != null) {
+                em.close();
             }
         }
     }
 
-    // Safely closes the JDBC connection, ignoring any close-time errors
-    private static void closeQuietly(Connection conn) {
-        if (conn != null) {
+    // Attempts to roll back the transaction without masking the original exception
+    private void rollbackQuietly(EntityManager em) {
+        if (em != null) {
             try {
-                conn.close();
-            } catch (SQLException ignored) {
-                // nothing more to do
+                dbManager.rollback(em);
+            } catch (PersistenceException ignored) {
+                // the EntityManager is closed right after
             }
         }
     }

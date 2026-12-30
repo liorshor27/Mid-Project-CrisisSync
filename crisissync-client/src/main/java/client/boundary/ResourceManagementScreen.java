@@ -172,7 +172,12 @@ public class ResourceManagementScreen extends UpdateListener {
                 } else {
                     feedbackLabel.setStyle("-fx-text-fill: firebrick; -fx-font-weight: bold;");
                     feedbackLabel.setText("✖ " + response.getMessage());
-                    showConflict(response.getMessage());
+                    // Only a lost race is a conflict; other failures (e.g. no connection) are plain errors
+                    if (response.getMessage().startsWith("CONFLICT")) {
+                        showConflict(response.getMessage());
+                    } else {
+                        showError(response.getMessage());
+                    }
                 }
             }
         });
