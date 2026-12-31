@@ -79,10 +79,10 @@ public class CrisisSyncServer extends AbstractServer {
         }
     }
 
-    // Loads all equipment items from the database and logs the read operation
+    // Loads all resources from the database and logs the read operation
     private Response handleGetResources(ConnectionToClient client) {
         Response response = resourceController.getAllResources();
-        record("DB_READ", "SELECT ... FROM Equipment for " + describe(client) + " -> " + response.getMessage());
+        record("DB_READ", "SELECT ... FROM Resource for " + describe(client) + " -> " + response.getMessage());
         return response;
     }
 
@@ -100,8 +100,8 @@ public class CrisisSyncServer extends AbstractServer {
                 equipmentId, status, stationId, request.getUserId());
 
         if (response.isSuccess()) {
-            record("LOCK_WON + DB_WRITE", describe(client) + " got the lock: UPDATE Equipment SET status = "
-                    + status + ", current_station_id = " + stationId + " WHERE equipment_id = " + equipmentId
+            record("LOCK_WON + DB_WRITE", describe(client) + " got the lock: UPDATE status = "
+                    + status + ", current_station_id = " + stationId + " for equipment " + equipmentId
                     + " -> COMMIT");
 
             // Live sync: every connected client (including this one) reloads its table.
