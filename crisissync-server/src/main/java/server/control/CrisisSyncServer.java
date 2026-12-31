@@ -155,6 +155,17 @@ public class CrisisSyncServer extends AbstractServer {
         clientDisconnected(client);
     }
 
+    // Called by OCSF after the server was stopped and all clients were disconnected
+    @Override
+    protected void serverClosed() {
+        closeDatabase();
+    }
+
+    // Closes the database connections; also used when the server could not start listening
+    public void closeDatabase() {
+        dbManager.close();
+    }
+
     // Sends a live UpdateNotification to all currently connected clients
     public void broadcastUpdate(UpdateNotification update) {
         sendToAllClients(update);
