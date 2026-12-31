@@ -116,7 +116,6 @@ public class ServerMonitorScreen extends ServerActivityListener {
             server.listen();
         } catch (IOException e) {
             appendLog("Cannot listen on port " + port + ": " + e.getMessage());
-            server.closeDatabase();
             server = null;
             return;
         }
